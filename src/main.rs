@@ -7,13 +7,17 @@ fn main() {
     }
 
     let res = print_files(&args[1]);
-    if let Err(e) = res {
-        eprintln!("An error occurred for {}: {e}", args[1]);
-        exit(1);
+    match res {
+        Ok(e) => println!("Directory {} has size {}", args[1], e),
+        Err(e) => {
+            eprintln!("Error occurred: {e}");
+            exit(1);
+        }
     }
 }
 
-fn print_files(filename: &String) -> Result<(), io::Error> {
+fn print_files(filename: &str) -> Result<u64, io::Error> {
+    let mut total: u64 = 0;
     for entry in fs::read_dir(filename)? {
         let entry = entry?;
         let meta = entry.metadata()?;
@@ -24,11 +28,18 @@ fn print_files(filename: &String) -> Result<(), io::Error> {
                 entry.path().to_string_lossy(),
                 meta.len()
             );
+            total += meta.len();
         } else if meta.is_dir() {
             // symlink or dir?
-            print_files(&entry.path().to_string_lossy().into_owned())?;
+            let subdir_size = print_files(&entry.path().to_string_lossy())?;
+            println!(
+                "Directory {} has size {} bytes",
+                entry.path().to_string_lossy(),
+                subdir_size
+            );
+            total += subdir_size;
         }
     }
 
-    Ok(())
+    Ok(total)
 }
