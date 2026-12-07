@@ -20,15 +20,7 @@ fn main() {
             if files.is_empty() {
                 exit(0);
             }
-            println!("Top {} largest files: ", files.len());
-            for (idx, curr_file) in files.iter().enumerate() {
-                println!(
-                    "{}. {} with {} bytes",
-                    idx + 1,
-                    curr_file.path.to_string_lossy(),
-                    curr_file.size
-                );
-            }
+            print_largest_files(&mut files);
         }
         Err(e) => {
             eprintln!("Error occurred for {}: {e}", args[1]);
@@ -59,7 +51,10 @@ fn print_files(filename: &str, files: &mut Vec<OpenFile>) -> Result<u64, io::Err
             total += subdir_size;
             curr_size = subdir_size;
         }
-        let new_file = OpenFile{path, size: curr_size}; 
+        let new_file = OpenFile {
+            path,
+            size: curr_size,
+        };
         update_files(files, new_file, curr_size);
     }
 
@@ -84,5 +79,23 @@ fn update_files(files: &mut Vec<OpenFile>, new_file: OpenFile, curr_size: u64) {
         if one_below.0 != curr_size {
             files[one_below.1] = new_file;
         }
+    }
+}
+
+fn print_largest_files(files: &mut [OpenFile]) {
+    println!("Top {} largest files: ", files.len());
+    files.sort_by(|a, b| b.size.cmp(&a.size));
+    let largest_len = files
+        .iter()
+        .map(|s| s.path.as_os_str().len())
+        .max()
+        .unwrap_or(0);
+    for (idx, curr_file) in files.iter().enumerate() {
+        println!(
+            "{:>3}. {:<largest_len$} with {} bytes",
+            idx + 1,
+            curr_file.path.to_string_lossy(),
+            curr_file.size
+        );
     }
 }
