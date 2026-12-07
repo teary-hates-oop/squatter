@@ -1,45 +1,88 @@
 use std::{env, fs, io, process::exit};
+
+struct OpenFile {
+    path: std::path::PathBuf,
+    size: u64,
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() != 2 {
-        eprintln!("Expected two arguments.");
+        eprintln!("Invalid arguments. Expected: {} -- path/to/file", args[0]);
         exit(1);
     }
 
-    let res = print_files(&args[1]);
+    let mut files: Vec<OpenFile> = vec![];
+    let res = print_files(&args[1], &mut files);
     match res {
-        Ok(e) => println!("Directory {} has size {}", args[1], e),
+        Ok(e) => {
+            println!("Directory {} has size {}", args[1], e);
+            if files.is_empty() {
+                exit(0);
+            }
+            println!("Top {} largest files: ", files.len());
+            for (idx, curr_file) in files.iter().enumerate() {
+                println!(
+                    "{}. {} with {} bytes",
+                    idx + 1,
+                    curr_file.path.to_string_lossy(),
+                    curr_file.size
+                );
+            }
+        }
         Err(e) => {
-            eprintln!("Error occurred: {e}");
+            eprintln!("Error occurred for {}: {e}", args[1]);
             exit(1);
         }
     }
 }
 
-fn print_files(filename: &str) -> Result<u64, io::Error> {
+fn print_files(filename: &str, files: &mut Vec<OpenFile>) -> Result<u64, io::Error> {
     let mut total: u64 = 0;
     for entry in fs::read_dir(filename)? {
         let entry = entry?;
         let meta = entry.metadata()?;
-
+        let mut curr_size: u64 = 0;
+        let path: std::path::PathBuf = entry.path();
         if meta.is_file() {
-            println!(
-                "{} has size {} bytes",
-                entry.path().to_string_lossy(),
-                meta.len()
-            );
+            println!("{} has size {} bytes", path.to_string_lossy(), meta.len());
             total += meta.len();
+            curr_size = meta.len();
         } else if meta.is_dir() {
             // symlink or dir?
-            let subdir_size = print_files(&entry.path().to_string_lossy())?;
+            let subdir_size = print_files(&path.to_string_lossy(), files)?;
             println!(
                 "Directory {} has size {} bytes",
-                entry.path().to_string_lossy(),
+                path.to_string_lossy(),
                 subdir_size
             );
             total += subdir_size;
+            curr_size = subdir_size;
         }
+        let new_file = OpenFile{path, size: curr_size}; 
+        update_files(files, new_file, curr_size);
     }
 
     Ok(total)
+}
+
+fn update_files(files: &mut Vec<OpenFile>, new_file: OpenFile, curr_size: u64) {
+    if files.len() < 20 {
+        files.push(new_file);
+    } else {
+        // has 20
+        let mut one_below: (u64, usize) = (curr_size, 0);
+        for (idx, curr_file) in files.iter().enumerate() {
+            if curr_file.size > curr_size {
+                continue;
+            }
+
+            if curr_file.size < curr_size && curr_file.size < one_below.0 {
+                one_below = (curr_file.size, idx);
+            }
+        }
+        if one_below.0 != curr_size {
+            files[one_below.1] = new_file;
+        }
+    }
 }
