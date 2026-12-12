@@ -133,3 +133,63 @@ fn print_largest(entries: &mut [Entry], label: &str) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(size: u64) -> Entry {
+        Entry {
+            path: "x".into(),
+            size,
+            kind: EntryKind::File,
+        }
+    }
+
+    #[test]
+    fn short_list_grows() {
+        let mut list = vec![entry(5), entry(9)];
+        try_updating(&mut list, entry(7));
+        assert_eq!(list.len(), 3);
+    }
+
+    #[test]
+    fn test_full_replace() {
+        let mut list: Vec<Entry> = (1..=TOP_COUNT as u64).map(entry).collect();
+        try_updating(
+            &mut list,
+            entry((TOP_COUNT + 1) as u64),
+        );
+        assert_eq!(list[0].size, (TOP_COUNT + 1) as u64);
+    }
+
+    #[test]
+    fn test_full_ignore() {
+        let mut list: Vec<Entry> = (1..=TOP_COUNT as u64).map(entry).collect();
+        try_updating(
+            &mut list,
+            entry(0),
+        );
+        for entry in &list {
+            assert_ne!(entry.size, 0);
+        }
+    }
+
+    #[test]
+    fn test_tie() {
+        let mut list: Vec<Entry> = (1..=TOP_COUNT as u64).map(|_| entry(1)).collect();
+        try_updating(
+            &mut list,
+            Entry {
+                path: "y".into(),
+                size: 1,
+                kind: EntryKind::File,
+            },
+        );
+        for entry in list {
+            if entry.size == 1 {
+                assert_ne!(entry.path, std::path::PathBuf::from("y"));
+            }
+        }
+    }
+}
