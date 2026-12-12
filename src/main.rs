@@ -6,26 +6,28 @@ use std::{
     process::exit,
 };
 
-struct OpenFile {
+const TOP_COUNT: usize = 20;
+
+struct Entry {
     path: std::path::PathBuf,
     size: u64,
-    ft: EntryType,
+    kind: EntryKind,
 }
 
 struct TopLists {
-    files: Vec<OpenFile>,
-    dirs: Vec<OpenFile>,
+    files: Vec<Entry>,
+    dirs: Vec<Entry>,
 }
 
 impl TopLists {
-    fn update(&mut self, new_file: OpenFile) {
-        match new_file.ft {
-            EntryType::File => update_files(&mut self.files, new_file),
-            EntryType::Dir => update_files(&mut self.dirs, new_file),
+    fn add(&mut self, new_entry: Entry) {
+        match new_entry.kind {
+            EntryKind::File => try_updating(&mut self.files, new_entry),
+            EntryKind::Dir => try_updating(&mut self.dirs, new_entry),
         }
     }
 }
-enum EntryType {
+enum EntryKind {
     File,
     Dir,
 }
@@ -37,22 +39,20 @@ fn main() {
         exit(1);
     }
 
-    let files: Vec<OpenFile> = vec![];
-    let dirs: Vec<OpenFile> = vec![];
+    let files: Vec<Entry> = vec![];
+    let dirs: Vec<Entry> = vec![];
     let mut lists = TopLists { files, dirs };
-    let res = print_files(&args[1], &mut lists);
+    let res = scan_dir(&args[1], &mut lists);
     match res {
-        Ok(e) => {
-            println!("Directory {} has size {}", args[1], e);
+        Ok(total) => {
+            println!("Directory {} has size {}", args[1], total);
             if !lists.files.is_empty() {
-                print_largest_files(&mut lists.files);
+                print_largest(&mut lists.files, "files");
             }
 
-            if lists.dirs.is_empty() {
-                exit(0);
+            if !lists.dirs.is_empty() {
+                print_largest(&mut lists.dirs, "directories");
             }
-
-            print_largest_files(&mut lists.dirs);
         }
         Err(e) => {
             eprintln!("Error occurred for {}: {e}", args[1]);
@@ -61,80 +61,75 @@ fn main() {
     }
 }
 
-fn print_files(filename: &str, lists: &mut TopLists) -> Result<u64, io::Error> {
+fn scan_dir(dir: &str, lists: &mut TopLists) -> Result<u64, io::Error> {
     let mut total: u64 = 0;
-    for entry in fs::read_dir(filename)? {
+    for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let meta = entry.metadata()?;
-        let curr_size: u64;
+        let size: u64;
         let path: std::path::PathBuf = entry.path();
-        let ft: EntryType;
+        let kind: EntryKind;
         if meta.is_file() {
             println!("{} has size {} bytes", path.to_string_lossy(), meta.len());
             total += meta.len();
-            curr_size = meta.len();
-            ft = EntryType::File;
+            size = meta.len();
+            kind = EntryKind::File;
         } else if meta.is_dir() {
-            let subdir_size = print_files(&path.to_string_lossy(), lists)?;
+            let subdir_size = scan_dir(&path.to_string_lossy(), lists)?;
             println!(
                 "Directory {} has size {} bytes",
                 path.to_string_lossy(),
                 subdir_size
             );
             total += subdir_size;
-            curr_size = subdir_size;
-            ft = EntryType::Dir;
+            size = subdir_size;
+            kind = EntryKind::Dir;
         } else {
             continue;
         }
 
-        let new_file = OpenFile {
-            path,
-            size: curr_size,
-            ft,
-        };
-        lists.update(new_file);
+        let new_entry = Entry { path, size, kind };
+        lists.add(new_entry);
     }
 
     Ok(total)
 }
 
-fn update_files(files: &mut Vec<OpenFile>, new_file: OpenFile) {
-    if files.len() < 20 {
-        files.push(new_file);
+fn try_updating(entries: &mut Vec<Entry>, new_entry: Entry) {
+    if entries.len() < TOP_COUNT {
+        entries.push(new_entry);
     } else {
-        // has 20
-        let curr_size = new_file.size;
-        let mut one_below: (u64, usize) = (curr_size, 0);
-        for (idx, curr_file) in files.iter().enumerate() {
-            if curr_file.size > curr_size {
+        let new_size = new_entry.size;
+        let mut smallest: (u64, usize) = (new_size, 0);
+        for (idx, existing) in entries.iter().enumerate() {
+            if existing.size > new_size {
                 continue;
             }
 
-            if curr_file.size < curr_size && curr_file.size < one_below.0 {
-                one_below = (curr_file.size, idx);
+            if existing.size < new_size && existing.size < smallest.0 {
+                smallest = (existing.size, idx);
             }
         }
-        if one_below.0 != curr_size {
-            files[one_below.1] = new_file;
+        if smallest.0 != new_size {
+            entries[smallest.1] = new_entry;
         }
     }
 }
 
-fn print_largest_files(files: &mut [OpenFile]) {
-    println!("Top {} largest files: ", files.len());
-    files.sort_by_key(|a| Reverse(a.size));
-    let largest_len = files
+fn print_largest(entries: &mut [Entry], label: &str) {
+    println!("Top {} largest {label}: ", entries.len());
+    entries.sort_by_key(|a| Reverse(a.size));
+    let largest_len = entries
         .iter()
         .map(|s| s.path.as_os_str().len())
         .max()
         .unwrap_or(0);
-    for (idx, curr_file) in files.iter().enumerate() {
+    for (idx, entry) in entries.iter().enumerate() {
         println!(
             "{:>3}. {:<largest_len$} with {} bytes",
             idx + 1,
-            curr_file.path.to_string_lossy(),
-            curr_file.size
+            entry.path.to_string_lossy(),
+            entry.size
         );
     }
 }
