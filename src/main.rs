@@ -1,8 +1,33 @@
-use std::{cmp::Reverse, env, fs, io, process::exit};
+use std::{
+    cmp::Reverse,
+    env,
+    fs::{self},
+    io,
+    process::exit,
+};
 
 struct OpenFile {
     path: std::path::PathBuf,
     size: u64,
+    ft: EntryType,
+}
+
+struct TopLists {
+    files: Vec<OpenFile>,
+    dirs: Vec<OpenFile>,
+}
+
+impl TopLists {
+    fn update(&mut self, new_file: OpenFile) {
+        match new_file.ft {
+            EntryType::File => update_files(&mut self.files, new_file),
+            EntryType::Dir => update_files(&mut self.dirs, new_file),
+        }
+    }
+}
+enum EntryType {
+    File,
+    Dir,
 }
 
 fn main() {
@@ -12,15 +37,22 @@ fn main() {
         exit(1);
     }
 
-    let mut files: Vec<OpenFile> = vec![];
-    let res = print_files(&args[1], &mut files);
+    let files: Vec<OpenFile> = vec![];
+    let dirs: Vec<OpenFile> = vec![];
+    let mut lists = TopLists { files, dirs };
+    let res = print_files(&args[1], &mut lists);
     match res {
         Ok(e) => {
             println!("Directory {} has size {}", args[1], e);
-            if files.is_empty() {
+            if !lists.files.is_empty() {
+                print_largest_files(&mut lists.files);
+            }
+
+            if lists.dirs.is_empty() {
                 exit(0);
             }
-            print_largest_files(&mut files);
+
+            print_largest_files(&mut lists.dirs);
         }
         Err(e) => {
             eprintln!("Error occurred for {}: {e}", args[1]);
@@ -29,19 +61,21 @@ fn main() {
     }
 }
 
-fn print_files(filename: &str, files: &mut Vec<OpenFile>) -> Result<u64, io::Error> {
+fn print_files(filename: &str, lists: &mut TopLists) -> Result<u64, io::Error> {
     let mut total: u64 = 0;
     for entry in fs::read_dir(filename)? {
         let entry = entry?;
         let meta = entry.metadata()?;
         let curr_size: u64;
         let path: std::path::PathBuf = entry.path();
+        let ft: EntryType;
         if meta.is_file() {
             println!("{} has size {} bytes", path.to_string_lossy(), meta.len());
             total += meta.len();
             curr_size = meta.len();
+            ft = EntryType::File;
         } else if meta.is_dir() {
-            let subdir_size = print_files(&path.to_string_lossy(), files)?;
+            let subdir_size = print_files(&path.to_string_lossy(), lists)?;
             println!(
                 "Directory {} has size {} bytes",
                 path.to_string_lossy(),
@@ -49,14 +83,17 @@ fn print_files(filename: &str, files: &mut Vec<OpenFile>) -> Result<u64, io::Err
             );
             total += subdir_size;
             curr_size = subdir_size;
+            ft = EntryType::Dir;
         } else {
             continue;
         }
+
         let new_file = OpenFile {
             path,
             size: curr_size,
+            ft,
         };
-        update_files(files, new_file);
+        lists.update(new_file);
     }
 
     Ok(total)
