@@ -26,6 +26,13 @@ impl TopLists {
             EntryKind::Dir => try_updating(&mut self.dirs, new_entry),
         }
     }
+
+    fn new() -> Self {
+        let files: Vec<Entry> = vec![];
+        let dirs: Vec<Entry> = vec![];
+
+        Self { files, dirs }
+    }
 }
 enum EntryKind {
     File,
@@ -39,9 +46,7 @@ fn main() {
         exit(1);
     }
 
-    let files: Vec<Entry> = vec![];
-    let dirs: Vec<Entry> = vec![];
-    let mut lists = TopLists { files, dirs };
+    let mut lists = TopLists::new();
     let res = scan_dir(&args[1], &mut lists);
     match res {
         Ok(total) => {
@@ -124,9 +129,14 @@ fn print_largest(entries: &mut [Entry], label: &str) {
         .map(|s| s.path.as_os_str().len())
         .max()
         .unwrap_or(0);
+    let entry = entries.first();
+    let digit_len = match entry {
+        Some(entry) => entry.size.to_string().len(),
+        None => 0,
+    };
     for (idx, entry) in entries.iter().enumerate() {
         println!(
-            "{:>3}. {:<largest_len$} with {} bytes",
+            "{:>3}. {:<largest_len$} with {:>digit_len$} bytes",
             idx + 1,
             entry.path.to_string_lossy(),
             entry.size
@@ -136,6 +146,8 @@ fn print_largest(entries: &mut [Entry], label: &str) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::create_dir;
+
     use super::*;
 
     fn entry(size: u64) -> Entry {
@@ -156,20 +168,14 @@ mod tests {
     #[test]
     fn test_full_replace() {
         let mut list: Vec<Entry> = (1..=TOP_COUNT as u64).map(entry).collect();
-        try_updating(
-            &mut list,
-            entry((TOP_COUNT + 1) as u64),
-        );
+        try_updating(&mut list, entry((TOP_COUNT + 1) as u64));
         assert_eq!(list[0].size, (TOP_COUNT + 1) as u64);
     }
 
     #[test]
     fn test_full_ignore() {
         let mut list: Vec<Entry> = (1..=TOP_COUNT as u64).map(entry).collect();
-        try_updating(
-            &mut list,
-            entry(0),
-        );
+        try_updating(&mut list, entry(0));
         for entry in &list {
             assert_ne!(entry.size, 0);
         }
@@ -191,5 +197,43 @@ mod tests {
                 assert_ne!(entry.path, std::path::PathBuf::from("y"));
             }
         }
+    }
+
+    #[test]
+    fn test_temp() {
+        let temp_pathname = std::env::temp_dir();
+        let temp2 = format!("squatter_test_{}", std::process::id());
+        let path = &temp_pathname.join(temp2);
+
+        create_dir(path).unwrap();
+
+        let a = path.join("a.txt");
+        let b = path.join("b.txt");
+
+        fs::write(a, "Hello!").unwrap();
+
+        fs::write(b, "12345").unwrap();
+
+        let c = path.join("c");
+
+        fs::create_dir_all(&c).unwrap();
+
+        let d = c.join("d.txt");
+
+        fs::write(&d, "some text").unwrap();
+
+        let e = path.join("e");
+
+        fs::create_dir_all(e).unwrap();
+
+        let mut lists = TopLists::new();
+        let total = scan_dir(&path.to_str().unwrap(), &mut lists).unwrap();
+        lists.dirs.sort_by_key(|a| Reverse(a.size));
+        lists.files.sort_by_key(|a| Reverse(a.size));
+        assert_eq!(total, 20);
+        assert_eq!(&lists.dirs[0].path, &c);
+        assert_eq!(&lists.files[0].path, &d);
+
+        fs::remove_dir_all(path).unwrap();
     }
 }
