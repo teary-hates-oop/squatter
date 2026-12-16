@@ -49,8 +49,7 @@ fn main() {
     let mut lists = TopLists::new();
     let res = scan_dir(&args[1], &mut lists);
     match res {
-        Ok(total) => {
-            println!("Directory {} has size {}", args[1], total);
+        Ok(_) => {
             if !lists.files.is_empty() {
                 print_largest(&mut lists.files, "files");
             }
@@ -75,17 +74,11 @@ fn scan_dir(dir: &str, lists: &mut TopLists) -> Result<u64, io::Error> {
         let path: std::path::PathBuf = entry.path();
         let kind: EntryKind;
         if meta.is_file() {
-            println!("{} has size {} bytes", path.to_string_lossy(), meta.len());
             total += meta.len();
             size = meta.len();
             kind = EntryKind::File;
         } else if meta.is_dir() {
             let subdir_size = scan_dir(&path.to_string_lossy(), lists)?;
-            println!(
-                "Directory {} has size {} bytes",
-                path.to_string_lossy(),
-                subdir_size
-            );
             total += subdir_size;
             size = subdir_size;
             kind = EntryKind::Dir;
@@ -129,19 +122,43 @@ fn print_largest(entries: &mut [Entry], label: &str) {
         .map(|s| s.path.as_os_str().len())
         .max()
         .unwrap_or(0);
-    let entry = entries.first();
-    let digit_len = match entry {
-        Some(entry) => entry.size.to_string().len(),
-        None => 0,
-    };
     for (idx, entry) in entries.iter().enumerate() {
         println!(
-            "{:>3}. {:<largest_len$} with {:>digit_len$} bytes",
+            "{:>3}. {:<largest_len$} with {}.",
             idx + 1,
             entry.path.to_string_lossy(),
-            entry.size
+            size_to_unit(entry.size)
         );
     }
+}
+
+fn size_to_unit(size: u64) -> String {
+    if size < 1000 {
+        return format!("{size:>3} bytes");
+    }
+
+    let mut total = size;
+    let mut count = 0;
+    while total >= 1000 {
+        total /= 1000;
+        count += 1;
+    }
+
+    let shifted = size / 1000_u64.pow(count - 1);
+
+    let whole = shifted / 1000;
+    let dec = shifted % 1000;
+
+    let unit_type = match count {
+        1 => "kb",
+        2 => "mb",
+        3 => "gb",
+        4 => "tb",
+        5 => "pb",
+        6 => "eb",
+        _ => unreachable!(),
+    };
+    format!("{whole:>3}.{dec:03} {unit_type}")
 }
 
 #[cfg(test)]
