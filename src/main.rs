@@ -49,7 +49,7 @@ fn main() {
     let mut lists = TopLists::new();
     let res = scan_dir(&args[1], &mut lists);
     match res {
-        Ok(_) => {
+        Ok(f) => {
             if !lists.files.is_empty() {
                 print_largest(&mut lists.files, "files");
             }
@@ -57,6 +57,8 @@ fn main() {
             if !lists.dirs.is_empty() {
                 print_largest(&mut lists.dirs, "directories");
             }
+
+            println!("Total size is {}", size_to_unit(f).trim_start());
         }
         Err(e) => {
             eprintln!("Error occurred for {}: {e}", args[1]);
@@ -133,8 +135,10 @@ fn print_largest(entries: &mut [Entry], label: &str) {
 }
 
 fn size_to_unit(size: u64) -> String {
-    if size < 1000 {
-        return format!("{size:>3} bytes");
+    if size == 1 {
+        return format!("{size:>4}  byte");
+    } else if size < 1000 {
+        return format!("{size:>4} bytes");
     }
 
     let mut total = size;
@@ -150,15 +154,21 @@ fn size_to_unit(size: u64) -> String {
     let dec = shifted % 1000;
 
     let unit_type = match count {
-        1 => "kb",
-        2 => "mb",
-        3 => "gb",
-        4 => "tb",
-        5 => "pb",
-        6 => "eb",
+        1 => "kB",
+        2 => "MB",
+        3 => "GB",
+        4 => "TB",
+        5 => "PB",
+        6 => "EB",
         _ => unreachable!(),
     };
-    format!("{whole:>3}.{dec:03} {unit_type}")
+    let new_string = if dec != 0 {
+        format!("{whole:>3}.{dec:03}")
+    } else {
+        format!("{whole:>7}")
+    };
+
+    format!("{new_string} {unit_type}")
 }
 
 #[cfg(test)]
@@ -244,7 +254,7 @@ mod tests {
         fs::create_dir_all(e).unwrap();
 
         let mut lists = TopLists::new();
-        let total = scan_dir(&path.to_str().unwrap(), &mut lists).unwrap();
+        let total = scan_dir(path.to_str().unwrap(), &mut lists).unwrap();
         lists.dirs.sort_by_key(|a| Reverse(a.size));
         lists.files.sort_by_key(|a| Reverse(a.size));
         assert_eq!(total, 20);
