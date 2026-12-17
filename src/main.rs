@@ -263,4 +263,19 @@ mod tests {
 
         fs::remove_dir_all(path).unwrap();
     }
+
+    #[test]
+    fn test_unit_size() {
+        assert_eq!(size_to_unit(0).trim_start(), "0 bytes");
+        assert_eq!(size_to_unit(1).trim_start(), "1  byte");
+        assert_eq!(size_to_unit(999).trim_start(), "999 bytes");
+        assert_eq!(size_to_unit(1000).trim_start(), "1 kB");
+        assert_eq!(size_to_unit(123456).trim_start(), "123.456 kB");
+        assert_eq!(size_to_unit(u64::MAX).trim_start(), "18.446 EB");
+        assert_eq!(size_to_unit(1050).trim_start(), "1.050 kB");
+        assert_eq!(size_to_unit(10000000).trim_start(), "10 MB");
+        assert_eq!(size_to_unit(5_000_000_000).trim_start(), "5 GB");
+        assert_eq!(size_to_unit(5_250_000_000_000).trim_start(), "5.250 TB");
+        assert_eq!(size_to_unit(3_000_000_000_000_000).trim_start(), "3 PB");
+    }
 }
