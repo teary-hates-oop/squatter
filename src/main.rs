@@ -49,16 +49,16 @@ fn main() {
     let mut lists = TopLists::new();
     let res = scan_dir(&args[1], &mut lists);
     match res {
-        Ok(f) => {
+        Ok(total_size) => {
             if !lists.files.is_empty() {
-                print_largest(&mut lists.files, "files");
+                print_largest(&mut lists.files, "files", total_size);
             }
 
             if !lists.dirs.is_empty() {
-                print_largest(&mut lists.dirs, "directories");
+                print_largest(&mut lists.dirs, "directories", total_size);
             }
 
-            println!("Total size is {}", size_to_unit(f).trim_start());
+            println!("Total size is {}", size_to_unit(total_size).trim_start());
         }
         Err(e) => {
             eprintln!("Error occurred for {}: {e}", args[1]);
@@ -116,22 +116,35 @@ fn try_updating(entries: &mut Vec<Entry>, new_entry: Entry) {
     }
 }
 
-fn print_largest(entries: &mut [Entry], label: &str) {
+fn print_largest(entries: &mut [Entry], label: &str, total_size: u64) {
     println!("Top {} largest {label}: ", entries.len());
     entries.sort_by_key(|a| Reverse(a.size));
-    let largest_len = entries
-        .iter()
-        .map(|s| s.path.as_os_str().len())
-        .max()
-        .unwrap_or(0);
     for (idx, entry) in entries.iter().enumerate() {
         println!(
-            "{:>3}. {:<largest_len$} with {}.",
+            "{:>3}. {} {} {}",
             idx + 1,
-            entry.path.to_string_lossy(),
-            size_to_unit(entry.size)
+            size_to_unit(entry.size),
+            return_bar(total_size, entry.size),
+            entry.path.to_string_lossy()
         );
     }
+}
+
+fn return_bar(max_size: u64, curr_size: u64) -> String {
+    let umax_size = max_size as u128;
+    let ucurr_size = curr_size as u128;
+    if max_size == 0 {
+        return "░".repeat(TOP_COUNT);
+    }
+
+    let mut ufilled = (TOP_COUNT as u128 * ucurr_size) / umax_size;
+    if ufilled == 0 && curr_size > 0 {
+        ufilled = 1;
+    }
+    let filled = ufilled as usize;
+    let mut new_str = "█".repeat(filled);
+    new_str.push_str(&"░".repeat(TOP_COUNT - filled));
+    new_str
 }
 
 fn size_to_unit(size: u64) -> String {
